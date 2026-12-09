@@ -9,6 +9,14 @@ Figure 4의 왼쪽에 있는 Backbone과 DCFA 모듈까지만 구현한 것.
 필요 패키지: torch
 """
 
+""" 
+두 프레임 입력 [batch, 2(데이터셋개수), 3(RGB), 32, 32]
+
+Backbone + FPN
+각 프레임에서 다중 스케일 특징 생성
+ 
+"""
+
 import torch
 from torch.nn import Module, Sequential, Conv2d, MaxPool2d, BatchNorm2d, ReLU, GELU, MultiheadAttention, Linear, Sigmoid, CrossEntropyLoss, LayerNorm
 from torch.nn.functional import interpolate
@@ -77,16 +85,19 @@ class CustomCNN(Module):
             ReLU()
         )
         
-    def get_features(self, image):
+    def get_features(self, image): # BackBone과 FPN이 전부 들어있다. 
+        # Backbone 순수 CNN
         c1 = self.backbone[0](image)            # (B, 16, 8, 8)
-        c2 = self.backbone[1](c1)               # (B, 24, 4, 4)
+        c2 = self.backbone[1](c1)               # (B, 24, 4, 4) 
+        
+        # FPN: 상위 특징인 f2를 Upsampling 한 뒤에 c1에서 얻은 특징과 더한다. 
         f2 = self.lateral2(c2)                  # (B, 16, 4, 4)
         f1 = self.lateral1(c1) + interpolate(
             f2, size=c1.shape[-2:], mode="bilinear", align_corners=False
         )                                      # (B, 16, 8, 8)
-        return [f1, f2]
+        return [f1, f2] #서로 다른 두 해상도의 특징을 반환.
         
-    def shared_one_direction(self, current, other):
+    def shared_one_direction(self, current, other): # current: Query의 기준이 되는 프레임 특징, other: Key와 Value를 제공하는 반대 프레임 특징
         # Unit 1: 첫 스케일에서 Self/Cross-Attention
         result1, attn1 = self.unit1(current[0], other[0])
         # Eq. (2): '이전 UNIT 출력'과 '같은 Frame의 다음 SCALE 특징' 결합
