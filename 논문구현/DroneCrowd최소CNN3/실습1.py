@@ -17,6 +17,7 @@ FPN는 완전 새롭게 설계된 모델이 아니라 기존 convolutional netwo
 """
 
 #논문의 Figure.5 노란색 박스들이다. 
+# 모델은 특징추출기(backbone)로 FPN을 사용하며, FPN에서 Pn(회색박스) 까지 사용한다. [모델구현범위사진/FPN.png]  
 class FPNConfiguration(Module):
     def __init__(self):
         super(FPNConfiguration, self).__init__() 
@@ -140,9 +141,9 @@ class FPNConfiguration(Module):
         # P3: 머리의 전체적인 형태  --> 채널 256
         # P4: 신체와 그 주변의 특징 --> 채널 256
         # P5: 주변 사람과 배경을 포함한 넓은 맥락 --> 채널 256
-        # 하나의 위치에서 전부 합쳐 1026개의 특징을 사용할 수 있게 된다. Concat을 사용하는 이유는 서로 다른 특징을 그대로 모으는 작업이다.
+        # 하나의 위치에서 전부 합쳐 1024개의 특징을 사용할 수 있게 된다. Concat을 사용하는 이유는 서로 다른 특징을 "그대로 모으는 작업"이다.
         
-        # 그러면 Fusion은 왜 하는가?
+        # 그러면 Fusion은 왜 하는가? (노란색 backbone의 마지막 부분이다.)
         # 1024개 특징을 모아도 모든 특징이 사람을 구별하는데 다 중요한 특징은 아니다. 중요한 것 / 덜 중요한 것
         """
         예를 들어,
@@ -150,8 +151,10 @@ class FPNConfiguration(Module):
             - 옷의 특징이 중요한 특징일 수 있음.
             - 주변 배경은 불필요한 특징일 수 있음.
             - 여러 특징을 조합해야 유용한 정보가 될 수도 있음. 
+        
+        이러한 특징을 어떻게 조합할지 학습하는 것이 Fusion의 역할이다. 
         """
-        # 이러한 특징을 어떻게 조합할지 학습하는 것이 Fusion의 역할이다. 
+        # 합성곱을 통해 연결된 특징을 학습하고 융합하는 것이다. 그래서 최종 채널 변화는 1024 → 256으로 된다.
         combined_concat = concat(tensors=[P2, P3, P4, P5], dim=1) #(채널 방향으로 concat한다. 그래서 1)
         feature = self.fusion(combined_concat)
         return feature

@@ -59,6 +59,18 @@ class FPNConfiguration(Module):
             ReLU()
         )
         
+        self.anti_aliasingM3 = Sequential(
+            LazyConv2d(out_channels=256, kernel_size=3, stride=1, padding="same"),
+            BatchNorm2d(num_features=256),
+            ReLU()
+        )
+        
+        self.anti_aliasingM2 = Sequential(
+            LazyConv2d(out_channels=256, kernel_size=3, stride=1, padding="same"),
+            BatchNorm2d(num_features=256),
+            ReLU()
+        )
+          
         self.avgpool = AvgPool2d(kernel_size=2, stride=2)
         self.upsample4X = Upsample(scale_factor=4, mode="bilinear", align_corners=False)
 
@@ -103,7 +115,7 @@ class DemoCounter(Module):
 
 # 구현 3-2 AGNN
 # [모델구현범위사진/구현3-2AGNN.png]
-# Attention-Guided Neural Network: 시퀀스나 이미지 분석에서 "어텐션으로 중요한 영역·특징을 강조"하는 신경망
+# Attentional Graph Neural Network: 시퀀스나 이미지 분석에서 "어텐션으로 중요한 영역·특징을 강조"하는 신경망
 # Self-Attention은 같은 프레임을 보니까, 주변 사람들과의 관계 파악을,
 # Cross-Attention은 서로 다른 프레임을 보니까, 다른 프레임의 대응 후보 정보 파악을 한다.
 class AGNNLayer(Module):
@@ -127,14 +139,16 @@ class AGNNLayer(Module):
         # message: Attention으로 얻은 특징
         # combined: 두 특징을 채널 방향으로 연결. 따라서 in_channels=512이다. 
         # [모델구현범위사진/구현3-3수식(6).png]
-        qeuery = x.transpose(1,2)
+        query = x.transpose(1,2)
         context = source.transpose(1,2)
         
+        # 수식 (7)
         message, _ = self.attention(
-            qeuery=qeuery, key=context, value=context, need_weights=False
+            query=query, key=context, value=context, need_weights=False
         )
-        message = message.transpose(1,2)
+        message = message.transpose(1,2) # attention 계산은 배치,채널,위치이니까 다시 원래대로 되돌린 것.
         
+        # 수식 (6)
         combined = concat(tensors=[x, message], dim=1) # 기존 특징 256개와 Attention으로 얻은 특징 256개를 Concat 하므로 여기서 채널이 512개가 됨.
         
         return x + self.mlp(combined)
@@ -173,7 +187,7 @@ class AGNNConfiguration(Module):
         self.layers = ModuleList(AGNNLayer() for _ in range(18))
         self.final_proj = Conv1d(in_channels=256, out_channels=256, kernel_size=1)
     
-    def add_position(self, descriptor, xy, map_size):
+    def add_position(self, descriptors, xy, map_size):
         # 식 (5) 위치 정보 추가
         # [모델구현범위사진/구현3-1AGNNConfiguration.png]
         height, width = map_size
@@ -207,5 +221,41 @@ class AGNNConfiguration(Module):
         d_past = self.final_proj(past).squeeze(0).transpose(0, 1)
         d_current = self.final_proj(current).squeeze(0).transpose(0, 1)
         return d_past, d_current
+
+class GD3AConfiguration(Module):
+    def __init__(self):
+        super(GD3AConfiguration, self).__init__()
+
+        self.backbone = FPNConfiguration()
+        self.counter = DemoCounter()
+        self.tau = 0.005
+        self.resize_density = Upsample(scale_factor=1/8, align_corners=False)
+        self.agnn = AGNNConfiguration()
+        
+    def forward_one(self, frame):
+        feature = self.backbone(frame)
+        density = self.counter(frame)
+        density = self.resize_density(self.counter) * (8**2)
+        
+        mask = density > self.tau
+        filtered = mask * feature
+        
+        return mask, density, filtered
     
+    def select_descriptors(self, filtered, mask, batch_idx=0):
+        y, x = torch.where(mask[batch_idx, 0])
+        selected = filtered[batch_idx, :, y, x]
+        descriptors = selected.transpose(0, 1)
+        xy = torch.stack([x, y], dim=1)
+        return descriptors, xy
+   
+    def forward(self, frame_past, frame_current, batch_idx=0):
+        if frame_past.shape != frame_current.shape:
+            raise ValueError("두 프레임의 입력 크기를 같게 맞춰라") 
+        
+        filtered_past, _, mask_past = self.forward_one(frame_past)
+        filtered_current, _, mask_current = self.forward_one(frame_current)
+        
+        desc_past, xy_past = self.select_descriptors(filtered_past, mask_past, batch_idx)
+        desc_current, xy_current = self.select_descriptors(filtered_current, mask_current, batch_idx)
         

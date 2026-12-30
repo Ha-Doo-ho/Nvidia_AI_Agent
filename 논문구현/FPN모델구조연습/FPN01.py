@@ -14,6 +14,7 @@ FPN는 완전 새롭게 설계된 모델이 아니라 기존 convolutional netwo
 깊은 특징맵은 확대해서(해상도를 올려서) 얕은 특징맵에 더해주는 것이다. 그러면 의미 정보와 위치 정보를 둘 다 잡을 수 있다.
 """
 
+# [FPN사진/구현1.png]
 class FPNConfiguration(Module):
     def __init__(self):
         super(FPNConfiguration, self).__init__() 

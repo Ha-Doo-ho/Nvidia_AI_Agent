@@ -223,8 +223,9 @@ class GD3AConfiguration(Module):
 
 from torch.nn.functional import interpolate
 from torchvision.transforms.functional import gaussian_blur    
-class DemoCounter(Module):
 
+class DemoCounter(Module):
+    
     def forward(self, frame):
 
         # RGB 3개 채널의 평균을 구하여 1개 채널로 변환
