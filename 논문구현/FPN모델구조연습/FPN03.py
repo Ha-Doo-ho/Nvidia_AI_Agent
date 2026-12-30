@@ -1,6 +1,9 @@
 import torch
 from math import sqrt
 from torchvision.ops import box_iou
+from torch import tensor
+
+# Anchor 박스 생성 원리에 대한 내용이다. 
 
 # 중심 좌표 (256, 256)를 기준으로 박스 좌표 생성
 def make_box(width, height):
@@ -12,12 +15,12 @@ def make_box(width, height):
     ]
 
 # 실제 사람의 정답 박스
-ground_truth = torch.tensor([
+ground_truth = tensor([
     make_box(80, 200)
 ])
 
 # P4의 Anchor 3개
-anchors = torch.tensor([
+anchors = tensor([
     make_box(128 / sqrt(2), 128 * sqrt(2)),  # 세로형
     make_box(128, 128),                      # 정사각형
     make_box(128 * sqrt(2), 128 / sqrt(2))   # 가로형
@@ -25,6 +28,7 @@ anchors = torch.tensor([
 
 iou = box_iou(boxes1=anchors, boxes2=ground_truth)
 print(iou)
+
 
 # Ground Truth가 1개이므로 1차원으로 변환
 iou = iou[:, 0]

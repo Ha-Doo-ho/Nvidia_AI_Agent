@@ -1,6 +1,18 @@
 import torch
-from torch.nn import Module, Sequential, LazyConv2d, Upsample, MaxPool2d, BatchNorm2d, ReLU
+from torch.nn import Module, Sequential, LazyConv2d, Upsample, MaxPool2d, BatchNorm2d, ReLU, MultiheadAttention
 from torchvision.models import resnet50
+
+""" 
+FPN 용도
+서로 다른 크기의 객체를 효과적으로 탐지하기 위해 사용함.
+
+FPN는 완전 새롭게 설계된 모델이 아니라 기존 convolutional network에서 지정한 layer별로 feature map을 추출하여 수정하는 네트워크라고 이해하면 된다.
+
+기존 CNN은 깊이 들어가면 질감을 파악하기에는 좋은데, 해상도가 낮아서 픽셀 몇개로 이루어진 작은 객체는 무엇인지(의미)를 모름.
+즉, 고수준의 의미정보를 깊은 곳에서 추출하고, 부족한 해상도(위치정보)는 얕은 계층에서 가져오면 장점들만 가져온다. 이 아이디어임.
+
+깊은 특징맵은 확대해서(해상도를 올려서) 얕은 특징맵에 더해주는 것이다. 그러면 의미 정보와 위치 정보를 둘 다 잡을 수 있다.
+"""
 
 class FPNConfiguration(Module):
     def __init__(self):
